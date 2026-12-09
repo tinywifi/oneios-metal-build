@@ -42,7 +42,7 @@
  *   +0x80 gliGetVersion          +0x88 gliBindViewES           +0x90 gliPresentViewES
  * and gliTerminateLibrary, which eagl_dealloc dlsym()s and calls without a NULL check.
  *
- * Rule: nothing is written unless every code word is what 20F66 has there; no call crashes or blocks.
+ * Rule: nothing is written unless every code word matches a supported layout; no call crashes or blocks.
  */
 #include <dlfcn.h>
 #include <pthread.h>
