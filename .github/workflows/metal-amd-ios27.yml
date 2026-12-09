@@ -84,5 +84,6 @@ jobs:
             out/metal-amd-ios27/gl/OneiOSRadeonGL.bundle
             out/metal-amd-ios27/gl/OneiOSRadeonGL.build.json
             out/metal-amd-ios27/gl/OneiOSRadeonGL.check.txt
+            out/metal-amd-ios27/gl/oneios-gl-probe
             out/metal-amd-ios27/metal_caps
             metal-amd-build.log
