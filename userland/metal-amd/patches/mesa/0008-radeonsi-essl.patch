@@ -1,0 +1,19 @@
+OneiOS 0008: expose radeonsi's OpenGL ES 3.1 support to state_tracker.
+
+Mesa's radeonsi initializes glsl_feature_level but leaves essl_feature_level at
+zero. st_api_create_context then reports only OpenGL ES 2.0 and refuses the
+OpenGL ES 3.x contexts required by CoreAnimation (ST_CONTEXT_ERROR_BAD_VERSION).
+Radeonsi/ACO already provides the ES 3.1 feature set; advertise it so the GL
+frontend can create its GLES 3 context.
+
+diff --git a/src/gallium/drivers/radeonsi/gfx/si_gfx_screen.c b/src/gallium/drivers/radeonsi/gfx/si_gfx_screen.c
+--- a/src/gallium/drivers/radeonsi/gfx/si_gfx_screen.c
++++ b/src/gallium/drivers/radeonsi/gfx/si_gfx_screen.c
+@@ -695,5 +695,6 @@ si_init_screen_caps(struct si_screen *sscreen)
+ 
+    caps->glsl_feature_level =
+    caps->glsl_feature_level_compatibility = 460;
++   caps->essl_feature_level = 310;
+ 
+    /* Optimal number for good TexSubImage performance on Polaris10. */
+ 
