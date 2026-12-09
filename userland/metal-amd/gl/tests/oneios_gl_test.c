@@ -229,8 +229,9 @@ main(int argc, char **argv)
 	/* the 20F66 code words: the register writes nothing on another OpenGLES */
 	struct ngl_gli_words w20F66 = {{0xb4000060u, 0x52800028u}, 0xf902d2e0u, {0x911682b5u, 0xf94002a0u}};
 	struct ngl_gli_words w20H392 = {{0xb4000060u, 0x52800028u}, 0xf906d2e0u, {0x913682b5u, 0xf94002a0u}};
-	check("gli", ngl_gli_words_match(&w20F66) && !ngl_gli_words_match(&w20H392),
-	    "20F66's eagl_init words match, 20H392's (NegroniGL's) do not");
+	struct ngl_gli_words w24A446 = {{0xb4000060u, 0x52800028u}, 0xf9041b00u, {0x9120c2d6u, 0xf8408740u}};
+	check("gli", ngl_gli_words_match(&w20F66) && ngl_gli_words_match(&w24A446) && !ngl_gli_words_match(&w20H392),
+	    "20F66 and 24A446's eagl_init words match, 20H392's (NegroniGL's) do not");
 	check("gli", ngl_dispatch_missing < 80, "%u of 409 named slots have no Mesa function (CoreAnimation calls none of "
 	    "them but the debug markers and glFramebufferParameteriAPPLE)", ngl_dispatch_missing);
 
