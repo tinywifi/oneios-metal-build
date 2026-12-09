@@ -202,7 +202,7 @@ gldDestroyDevice(void *device)
 
 /*
  * The GLD plug-in's pixel format: refused on purpose. Its only caller is GLEngine's gliChoosePixelFormat, reached
- * only when ngl_gli_register did not install our table (a closed gate, or an OpenGLES that is not 20F66's). A format
+ * only when ngl_gli_register did not install our table (a closed gate, or an unsupported OpenGLES layout). A format
  * here would make GLEngine drive the bundle as a GLD renderer, which it is not; refused, eagl_init fails cleanly (nil
  * EAGLContexts: CoreAnimation keeps its CPU renderer). The EAGL road takes ngl_pf from our own gliChoosePixelFormat.
  */
