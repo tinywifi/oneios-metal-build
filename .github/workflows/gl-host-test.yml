@@ -15,8 +15,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y meson ninja-build bison flex llvm clang python3-pip python3-venv pkg-config curl
-          python3 -m pip install --break-system-packages mako pyyaml packaging
+          sudo apt-get install -y ninja-build bison flex llvm clang python3-pip python3-venv pkg-config curl
+          python3 -m pip install --break-system-packages meson mako pyyaml packaging
       - name: Fetch pinned sources
         run: scripts/setup/get-references.sh mesa-droidvm
       - name: Run RadeonGL host tests
