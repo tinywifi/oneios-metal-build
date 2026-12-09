@@ -16,6 +16,11 @@
  *   _gli_plugin            0x1e27715a0     0x1e25b0da0         OpenGLES __DATA_DIRTY.__common
  *   _eagl_initialized      0x1e2771644     0x1e25b0e44         (_gli_plugin + 0xa4 on both)
  *   _eagl_gli_names        0x1d315b350     0x1d3f53350         the 18 names below, 0x20 bytes each, same order
+ *
+ * iOS 27.0.1 24A446, read from its extracted OpenGLES with llvm-nm/llvm-objdump:
+ *   EAGLGetVersion 0x24b4dfd98; _gli_plugin 0x270de0830; _eagl_initialized 0x270de08cc
+ *   eagl_init store 0x24b4da46c (f9041b00, str x0, [x24, #0x830])
+ *   dlsym loop 0x24b4da54c (9120c2d6, add x22, x22, #0x830; f8408740, ldr x0, [x26], #8)
  * OpenGLES's code is the same on both builds at the same page offsets (-[EAGLContext commonInitWithAPI:properties:]
  * 0x1d31593f0, renderbufferStorage:fromDrawable: 0x1d31598f4, presentRenderbuffer: 0x1d3159b48, texImageIOSurface:
  * ...invert: 0x1d3159efc, getMacroContextPrivate 0x1d315a11c: NegroniGL's 0x1d3f5xxxx with the same low bits).
@@ -47,20 +52,38 @@
 #include "oneios_gl.h"
 #include "gld.h"
 
-#define NGL_UNSLID_EAGLGetVersion    0x1d315a878ull
-#define NGL_UNSLID_gli_plugin        0x1e27715a0ull
-#define NGL_UNSLID_eagl_initialized  0x1e2771644ull
-#define NGL_UNSLID_eagl_init_store   0x1d315a578ull     /* str x0, [x23, #0x5a0]  (_gli_plugin[0] = dlopen) */
-#define NGL_UNSLID_eagl_init_loop    0x1d315a644ull     /* add x21, x21, #0x5a0 ; ldr x0, [x21] (dlsym loop) */
+struct ngl_gli_layout {
+	const char *name;
+	uint64_t version, plugin, initialized, store, loop;
+	struct ngl_gli_words words;
+};
 
-static const struct ngl_gli_words words_20F66 = {
-	.version = {0xb4000060u, 0x52800028u}, .store = 0xf902d2e0u, .loop = {0x911682b5u, 0xf94002a0u},
+static const struct ngl_gli_layout layouts[] = {
+	{
+		.name = "20F66",
+		.version = 0x1d315a878ull, .plugin = 0x1e27715a0ull, .initialized = 0x1e2771644ull,
+		.store = 0x1d315a578ull, .loop = 0x1d315a644ull,
+		.words = {.version = {0xb4000060u, 0x52800028u}, .store = 0xf902d2e0u,
+			.loop = {0x911682b5u, 0xf94002a0u}},
+	},
+	{
+		.name = "24A446",
+		.version = 0x24b4dfd98ull, .plugin = 0x270de0830ull, .initialized = 0x270de08ccull,
+		.store = 0x24b4da46cull, .loop = 0x24b4da54cull,
+		.words = {.version = {0xb4000060u, 0x52800028u}, .store = 0xf9041b00u,
+			.loop = {0x9120c2d6u, 0xf8408740u}},
+	},
 };
 
 bool
 ngl_gli_words_match(const struct ngl_gli_words *w)
 {
-	return memcmp(w, &words_20F66, sizeof(*w)) == 0;
+	for (unsigned i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
+		if (memcmp(w, &layouts[i].words, sizeof(*w)) == 0) {
+			return true;
+		}
+	}
+	return false;
 }
 
 static pthread_mutex_t reg_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -79,17 +102,29 @@ ngl_gli_register(void)
 		ngl_logc('E', "GLI", "GLI register: no EAGLGetVersion (OpenGLES not loaded?)");
 		return false;
 	}
-	intptr_t slide = (intptr_t)(uintptr_t)ev - (intptr_t)NGL_UNSLID_EAGLGetVersion;
-	const uint32_t *v = ev, *st = (const uint32_t *)(uintptr_t)((intptr_t)NGL_UNSLID_eagl_init_store + slide),
-	    *lp = (const uint32_t *)(uintptr_t)((intptr_t)NGL_UNSLID_eagl_init_loop + slide);
-	struct ngl_gli_words w = {.version = {v[0], v[1]}, .store = st[0], .loop = {lp[0], lp[1]}};
-	if (!ngl_gli_words_match(&w)) {
-		ngl_logc('E', "GLI", "GLI register: OpenGLES is not 20F66's (words %08x %08x %08x %08x %08x): not installed",
+	const struct ngl_gli_layout *layout = NULL;
+	const uint32_t *v = ev;
+	intptr_t slide = 0;
+	struct ngl_gli_words w = {0};
+	for (unsigned i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++) {
+		intptr_t candidate_slide = (intptr_t)(uintptr_t)ev - (intptr_t)layouts[i].version;
+		const uint32_t *st = (const uint32_t *)(uintptr_t)((intptr_t)layouts[i].store + candidate_slide);
+		const uint32_t *lp = (const uint32_t *)(uintptr_t)((intptr_t)layouts[i].loop + candidate_slide);
+		w = (struct ngl_gli_words){.version = {v[0], v[1]}, .store = st[0], .loop = {lp[0], lp[1]}};
+		if (memcmp(&w, &layouts[i].words, sizeof(w)) == 0) {
+			layout = &layouts[i];
+			slide = candidate_slide;
+			break;
+		}
+	}
+	if (layout == NULL) {
+		ngl_logc('E', "GLI", "GLI register: unsupported OpenGLES GLI layout "
+		    "(words %08x %08x %08x %08x %08x): not installed",
 		    w.version[0], w.version[1], w.store, w.loop[0], w.loop[1]);
 		return false;
 	}
-	void **gli = (void **)(uintptr_t)((intptr_t)NGL_UNSLID_gli_plugin + slide);
-	const volatile uint8_t *inited = (const uint8_t *)(uintptr_t)((intptr_t)NGL_UNSLID_eagl_initialized + slide);
+	void **gli = (void **)(uintptr_t)((intptr_t)layout->plugin + slide);
+	const volatile uint8_t *inited = (const volatile uint8_t *)(uintptr_t)((intptr_t)layout->initialized + slide);
 	pthread_mutex_lock(&reg_lock);
 	if (self_handle != NULL && gli[0] == self_handle) {
 		pthread_mutex_unlock(&reg_lock);
@@ -117,7 +152,7 @@ ngl_gli_register(void)
 	self_handle = self;
 	gli[0] = self;                  /* eagl_init's dlsym loop now binds our gli* exports */
 	pthread_mutex_unlock(&reg_lock);
-	ngl_logc('I', "GLI", "GLI table installed in OpenGLES's _gli_plugin (20F66, slide %#lx)", (long)slide);
+	ngl_logc('I', "GLI", "GLI table installed in OpenGLES's _gli_plugin (%s, slide %#lx)", layout->name, (long)slide);
 	return true;
 }
 
